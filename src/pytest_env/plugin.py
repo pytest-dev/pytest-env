@@ -223,11 +223,12 @@ def _existing_env_files(early_config: pytest.Config, env_files: list[str]) -> Ge
 
 
 def _regular_env_file(candidates: tuple[Path, ...]) -> Path | None:
-    if path := next((path for path in candidates if path.is_file()), None):
-        return path
-    if path := next((path for path in candidates if path.exists()), None):
-        msg = f"Environment file is not a regular file: {path}"
-        raise pytest.UsageError(msg)
+    for path in candidates:
+        if path.is_file():
+            return path
+        if path.exists():
+            msg = f"Environment file is not a regular file: {path}"
+            raise pytest.UsageError(msg)
     return None
 
 

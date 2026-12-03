@@ -917,6 +917,24 @@ def test_envfile_cli_falls_back_to_rootdir(
     pytester.runpytest("--envfile=root.env").assert_outcomes(passed=1)
 
 
+def test_envfile_cli_does_not_fall_back_past_invocation_directory(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytester.makeini("[pytest]\n")
+    (pytester.path / "data.env").write_text("FROM=root\n", encoding="utf-8")
+    path: Final[Path] = pytester.mkdir("sub") / "data.env"
+    path.mkdir()
+    (path.parent / "test_it.py").write_text("def test_it() -> None:\n    pass\n", encoding="utf-8")
+
+    monkeypatch.chdir(path.parent)
+    result = pytester.runpytest("--envfile=data.env")
+
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [f"ERROR: Environment file is not a regular file: {path}", ""],
+    )
+
+
 @pytest.mark.parametrize(
     "config_name",
     [
