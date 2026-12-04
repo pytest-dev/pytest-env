@@ -681,15 +681,16 @@ def test_invalid_template_is_usage_error_without_value(
 
 
 @pytest.mark.parametrize("value", [pytest.param('"true"', id="string"), pytest.param("1", id="integer")])
-def test_native_skip_requires_boolean(pytester: pytest.Pytester, value: str) -> None:
+@pytest.mark.parametrize("option", ["env_files_skip_if_set", "merge_nested"])
+def test_native_option_requires_boolean(pytester: pytest.Pytester, option: str, value: str) -> None:
     config = pytester.path / "pyproject.toml"
-    config.write_text(f"[tool.pytest_env]\nenv_files_skip_if_set = {value}", encoding="utf-8")
+    config.write_text(f"[tool.pytest_env]\n{option} = {value}", encoding="utf-8")
 
     result = pytester.runpytest()
 
     assert (result.ret, result.errlines) == (
         pytest.ExitCode.USAGE_ERROR,
-        [f"ERROR: {config}: env_files_skip_if_set must be true or false", ""],
+        [f"ERROR: {config}: {option} must be true or false", ""],
     )
 
 
@@ -1413,3 +1414,199 @@ def test_rejected_assignment(
         pytest.ExitCode.USAGE_ERROR,
         [f"ERROR: pytest-env: cannot set environment variable 'BAD' from {source.format(path=path)}", ""],
     )
+
+
+@pytest.mark.parametrize(
+    ("args", "workdir", "expected"),
+    [
+        pytest.param(("packages/storage",), ".", {"APP_ENV": "test", "SOME_ENV_VAR": "A"}, id="storage"),
+        pytest.param(("packages/logic",), ".", {"APP_ENV": "test", "SOME_ENV_VAR": "B"}, id="logic"),
+        pytest.param(("packages/storage/tests/test_it.py::test_env",), ".", {"SOME_ENV_VAR": "A"}, id="node-id"),
+        pytest.param((), "packages/logic", {"SOME_ENV_VAR": "B"}, id="invocation-dir"),
+        pytest.param(("packages/admin",), ".", {"APP_ENV": "test", "SOME_ENV_VAR": "root"}, id="no-nested-table"),
+    ],
+)
+def test_merge_nested_reads_tables_down_to_the_tested_path(
+    monorepo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pytester: pytest.Pytester,
+    args: tuple[str, ...],
+    workdir: str,
+    expected: dict[str, str],
+) -> None:
+    monkeypatch.setenv("_TEST_ENV", repr(expected))
+    monkeypatch.chdir(monorepo / workdir)
+
+    pytester.runpytest(*args).assert_outcomes(passed=1)
+
+
+def test_merge_nested_is_opt_in(monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester) -> None:
+    (monorepo / "pyproject.toml").write_text(
+        '[tool.pytest]\nminversion = "9"\n\n[tool.pytest_env]\nSOME_ENV_VAR = "root"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("_TEST_ENV", repr({"SOME_ENV_VAR": "root"}))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("root_files", "nested_skip", "preexisting", "expected"),
+    [
+        pytest.param("", "", {}, {"FROM_FILE": "storage", "STORAGE_FILE": "loaded"}, id="own-directory"),
+        pytest.param(
+            'env_files = ["root.env"]\n',
+            "",
+            {},
+            {"FROM_FILE": "storage", "ROOT_FILE": "loaded", "STORAGE_FILE": "loaded"},
+            id="after-root-files",
+        ),
+        pytest.param(
+            "",
+            "env_files_skip_if_set = true\n",
+            {"FROM_FILE": "outer"},
+            {"FROM_FILE": "outer", "STORAGE_FILE": "loaded"},
+            id="skip",
+        ),
+    ],
+)
+def test_merge_nested_env_files(
+    monorepo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pytester: pytest.Pytester,
+    root_files: str,
+    nested_skip: str,
+    preexisting: dict[str, str],
+    expected: dict[str, str],
+) -> None:
+    with (monorepo / "pyproject.toml").open("a", encoding="utf-8") as root:
+        root.write(root_files)
+    (monorepo / "root.env").write_text("FROM_FILE=root\nROOT_FILE=loaded\n", encoding="utf-8")
+    storage = monorepo / "packages" / "storage"
+    (storage / "pyproject.toml").write_text(
+        f'[tool.pytest_env]\nenv_files = ["storage.env"]\n{nested_skip}', encoding="utf-8"
+    )
+    (storage / "storage.env").write_text("FROM_FILE=storage\nSTORAGE_FILE=loaded\n", encoding="utf-8")
+    for key, value in preexisting.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("_TEST_ENV", repr(expected))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("root_entries", "nested_entries", "expected"),
+    [
+        pytest.param(
+            'DB_URL = "sqlite://"\n',
+            'DB_HOST = "pg.local"\nDB_URL = { value = "pg://{DB_HOST}", transform = true }\n',
+            {"DB_URL": "pg://pg.local"},
+            id="nested-template-reads-nested",
+        ),
+        pytest.param(
+            'DB_NAME = "app"\nDB_URL = { value = "pg://db/{DB_NAME}", transform = true }\n',
+            'DB_NAME = "storage"\n',
+            {"DB_URL": "pg://db/storage"},
+            id="root-template-reads-nested",
+        ),
+        pytest.param(
+            'PORT = { value = "1", skip_if_set = true }\n', 'PORT = "2"\n', {"PORT": "2"}, id="nested-flags-replace"
+        ),
+        pytest.param(
+            'REF = { value = "{DB_NAME}", transform = true }\nDb_Name = "root"\n',
+            'DB_NAME = "storage"\n',
+            {"DB_NAME": "storage", "REF": "storage"},
+            id="key-case",
+        ),
+    ],
+)
+def test_merge_nested_replaces_parent_entries(
+    monorepo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pytester: pytest.Pytester,
+    root_entries: str,
+    nested_entries: str,
+    expected: dict[str, str],
+) -> None:
+    monkeypatch.setenv("PORT", "0")
+    with (monorepo / "pyproject.toml").open("a", encoding="utf-8") as root:
+        root.write(root_entries)
+    (monorepo / "packages" / "storage" / "pyproject.toml").write_text(
+        f"[tool.pytest_env]\n{nested_entries}", encoding="utf-8"
+    )
+    monkeypatch.setenv("_TEST_ENV", repr(expected))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("template", "message"),
+    [
+        pytest.param("{B}", "{VAR} templates refer to each other in a cycle: A -> B -> A", id="cycle"),
+        pytest.param("{", "invalid {VAR} template in the value of 'A'", id="malformed"),
+    ],
+)
+def test_merge_nested_rejects_template(pytester: pytest.Pytester, template: str, message: str) -> None:
+    (pytester.path / "pyproject.toml").write_text(
+        f'[tool.pytest_env]\nmerge_nested = true\nA = {{ value = "{template}", transform = true }}\n'
+        'B = { value = "{A}", transform = true }\n',
+        encoding="utf-8",
+    )
+
+    result = pytester.runpytest()
+
+    assert (result.ret, result.errlines) == (pytest.ExitCode.USAGE_ERROR, [f"ERROR: pytest-env: {message}", ""])
+
+
+def test_merge_nested_ignores_tables_outside_the_root(
+    monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester
+) -> None:
+    (monorepo / "packages" / "storage" / "ci.toml").write_text(
+        '[pytest_env]\nmerge_nested = true\nSOME_ENV_VAR = "ci"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("_TEST_ENV", repr({"SOME_ENV_VAR": "ci"}))
+
+    pytester.runpytest("-c", "packages/storage/ci.toml", "packages/logic").assert_outcomes(passed=1)
+
+
+def test_merge_nested_rejects_paths_with_different_tables(monorepo: Path, pytester: pytest.Pytester) -> None:
+    result = pytester.runpytest("packages/storage", "packages/logic")
+
+    storage, logic = monorepo / "packages" / "storage", monorepo / "packages" / "logic"
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [
+            (
+                f"ERROR: pytest-env: with merge_nested, {storage}, {logic} read different pytest_env tables, "
+                "run them separately"
+            ),
+            "",
+        ],
+    )
+
+
+@pytest.fixture
+def monorepo(pytester: pytest.Pytester, mocker: MockerFixture, env_test_template: str) -> Path:
+    mocker.patch.dict(
+        os.environ,
+        {"PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_PLUGINS": "pytest_env.plugin"},
+        clear=True,
+    )
+    (pytester.path / "pyproject.toml").write_text(
+        dedent("""\
+            [tool.pytest]
+            minversion = "9"
+
+            [tool.pytest_env]
+            merge_nested = true
+            APP_ENV = "test"
+            SOME_ENV_VAR = "root"
+        """),
+        encoding="utf-8",
+    )
+    for name, table in (("storage", 'SOME_ENV_VAR = "A"\n'), ("logic", 'SOME_ENV_VAR = "B"\n'), ("admin", None)):
+        tests = pytester.path / "packages" / name / "tests"
+        tests.mkdir(parents=True)
+        (tests / "test_it.py").write_text(env_test_template, encoding="utf-8")
+        if table is not None:
+            (tests.parent / "pyproject.toml").write_text(f"[tool.pytest_env]\n{table}", encoding="utf-8")
+    return pytester.path
