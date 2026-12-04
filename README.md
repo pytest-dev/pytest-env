@@ -169,7 +169,8 @@ repo/
 directory when none is given; `testpaths` is not read, so run `pytest packages/storage` rather than a bare `pytest` from
 the root) and merges them from the top down:
 
-- a nested entry replaces the parent's entry for the same variable, flags included;
+- a nested entry replaces the parent's entry for the same variable, including its `transform`, `skip_if_set` and `unset`
+  keys;
 - a `{VAR}` template applies after the variables it names, whichever table sets them, so a root
   `DB_URL = { value = "pg://db/{DB_NAME}", transform = true }` uses the `DB_NAME` a subproject sets; templates that name
   each other in a cycle stop pytest with a usage error. A template therefore sees the value the tables give a variable,
