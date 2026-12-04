@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "graphlib",
+    "string",
     "tomllib",
 ]
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from graphlib import CycleError, TopologicalSorter
+from string import Formatter
 from typing import TYPE_CHECKING, Final, TypeAlias, TypeVar
 
 import pytest
@@ -65,8 +69,7 @@ def pytest_load_initial_conftests(
 
     env_files_list: list[str] | None = None
     env_files_skip_if_set: bool | None = None
-    if toml_config := _find_toml_config(early_config):
-        toml = _load_toml_config(toml_config)
+    if (toml := _toml_config(early_config)) is not None:
         env_files_list, env_files_skip_if_set = toml.env_files, toml.env_files_skip_if_set
 
     if env_files_skip_if_set is None:
@@ -75,10 +78,29 @@ def pytest_load_initial_conftests(
     preexisting = dict(os.environ) if env_files_skip_if_set else {}
     for env_file in _load_env_files(early_config, env_files_list):
         _apply_env_file(early_config, env_file, actions, preexisting, skip_if_set=env_files_skip_if_set)
-    _apply_entries(early_config, actions)
+    _apply_entries(early_config, toml, actions)
 
     if verbose and actions:
         early_config.stash[_ENV_ACTIONS_KEY] = _format_actions(actions)
+
+
+def _toml_config(early_config: pytest.Config) -> _TomlConfig | None:
+    if (root := _find_toml_config(early_config)) is None:
+        return None
+    config = _load_toml_config(root)
+    if not config.merge_nested:
+        return config
+    tables = {target: _nested_tables(root.parent.resolve(), target) for target in _target_dirs(early_config)}
+    # Every tested path shares one process environment, so they must agree on the tables to merge.
+    if len(chains := set(tables.values())) > 1:
+        msg = (
+            f"pytest-env: with merge_nested, {', '.join(map(str, tables))} read different pytest_env tables, "
+            "run them separately"
+        )
+        raise pytest.UsageError(msg)
+    for nested in chains.pop():
+        config = config.merged(_load_toml_config(nested), nested.parent)
+    return replace(config, entries=_in_dependency_order(config.entries))
 
 
 def _find_toml_config(early_config: pytest.Config) -> Path | None:
@@ -87,12 +109,7 @@ def _find_toml_config(early_config: pytest.Config) -> Path | None:
         return early_config.inipath
 
     start_path = early_config.inipath.parent if early_config.inipath is not None else early_config.rootpath
-    for current_path in [start_path, *start_path.parents]:
-        for toml_name in ("pytest.toml", ".pytest.toml", "pyproject.toml"):
-            toml_file = current_path / toml_name
-            if toml_file.is_file() and _has_env_section(toml_file):
-                return toml_file
-    return None
+    return next(filter(None, map(_env_table_file, [start_path, *start_path.parents])), None)
 
 
 def _has_env_section(config_path: Path) -> bool:
@@ -109,6 +126,13 @@ def _has_env_section(config_path: Path) -> bool:
     return isinstance(config.get("pytest_env"), dict)
 
 
+def _env_table_file(directory: Path) -> Path | None:
+    for toml_name in ("pytest.toml", ".pytest.toml", "pyproject.toml"):
+        if (toml_file := directory / toml_name).is_file() and _has_env_section(toml_file):
+            return toml_file
+    return None
+
+
 def _load_toml_config(config_path: Path) -> _TomlConfig:
     # Load env_files and entries from TOML config file.
     with config_path.open("rb") as file_handler:
@@ -119,18 +143,21 @@ def _load_toml_config(config_path: Path) -> _TomlConfig:
 
     pytest_env_config = config.get("pytest_env", {})
     if not pytest_env_config:
-        return _TomlConfig(env_files=None, entries=[], env_files_skip_if_set=None)
+        return _TomlConfig(env_files=None, entries=[], env_files_skip_if_set=None, merge_nested=False)
 
     raw_env_files = pytest_env_config.get("env_files")
     env_files: Final[list[str] | None] = [str(f) for f in raw_env_files] if isinstance(raw_env_files, list) else None
     raw_skip = pytest_env_config.get("env_files_skip_if_set")
-    if raw_skip is not None and not isinstance(raw_skip, bool):
-        msg = f"{config_path}: env_files_skip_if_set must be true or false"
-        raise pytest.UsageError(msg)
+    raw_merge = pytest_env_config.get("merge_nested", False)
+    for name, raw in (("env_files_skip_if_set", raw_skip), ("merge_nested", raw_merge)):
+        if raw is not None and not isinstance(raw, bool):
+            msg = f"{config_path}: {name} must be true or false"
+            raise pytest.UsageError(msg)
     return _TomlConfig(
         env_files=env_files,
-        entries=list(_parse_toml_config(pytest_env_config)),
+        entries=list(_parse_toml_config(pytest_env_config, str(config_path))),
         env_files_skip_if_set=raw_skip,
+        merge_nested=raw_merge,
     )
 
 
@@ -139,21 +166,48 @@ class _TomlConfig:
     env_files: list[str] | None
     entries: list[Entry]
     env_files_skip_if_set: bool | None
+    merge_nested: bool
+
+    def merged(self, nested: _TomlConfig, directory: Path) -> _TomlConfig:
+        # A nested entry replaces the parent's entry for the same variable, and its env files resolve from its own
+        # directory.
+        env_files = (
+            None
+            if self.env_files is None and nested.env_files is None
+            else [*(self.env_files or ()), *(str(directory / name) for name in nested.env_files or ())]
+        )
+        return _TomlConfig(
+            env_files=env_files,
+            entries=list(
+                (
+                    {_env_key(entry.key): entry for entry in self.entries}
+                    | {_env_key(entry.key): entry for entry in nested.entries}
+                ).values()
+            ),
+            env_files_skip_if_set=(
+                self.env_files_skip_if_set if nested.env_files_skip_if_set is None else nested.env_files_skip_if_set
+            ),
+            merge_nested=True,
+        )
 
 
-def _parse_toml_config(config: dict[str, _TomlValue]) -> Generator[Entry, None, None]:
+def _env_key(key: str) -> str:
+    return key.upper() if os.name == "nt" else key
+
+
+def _parse_toml_config(config: dict[str, _TomlValue], source: str) -> Generator[Entry, None, None]:
     for key, entry in config.items():
         if key == "env_files" and isinstance(entry, list):
             continue
-        if key == "env_files_skip_if_set":
+        if key in {"env_files_skip_if_set", "merge_nested"}:
             continue
         if isinstance(entry, dict):
-            yield _parse_toml_table(key, entry)
+            yield _parse_toml_table(key, entry, source)
         else:
-            yield Entry(key=key, value=str(entry), transform=False, skip_if_set=False, unset=False)
+            yield Entry(key=key, value=str(entry), transform=False, skip_if_set=False, unset=False, source=source)
 
 
-def _parse_toml_table(key: str, entry: dict[str, _TomlValue]) -> Entry:
+def _parse_toml_table(key: str, entry: dict[str, _TomlValue], source: str) -> Entry:
     if unknown := sorted(entry.keys() - {"value", "transform", "skip_if_set", "unset"}):
         msg = f"pytest-env: entry {key!r} has unknown key {unknown[0]!r}"
         raise pytest.UsageError(msg)
@@ -172,6 +226,7 @@ def _parse_toml_table(key: str, entry: dict[str, _TomlValue]) -> Entry:
         transform=bool(entry.get("transform")),
         skip_if_set=bool(entry.get("skip_if_set")),
         unset=unset,
+        source=source,
     )
 
 
@@ -183,7 +238,44 @@ class Entry:
     value: str
     transform: bool
     skip_if_set: bool
-    unset: bool = False
+    unset: bool
+    source: str
+
+
+def _nested_tables(root_dir: Path, target: Path) -> tuple[Path, ...]:
+    if not target.is_relative_to(root_dir):
+        return ()
+    below_root = [target, *target.parents][: len(target.relative_to(root_dir).parts)]
+    return tuple(filter(None, map(_env_table_file, reversed(below_root))))
+
+
+def _target_dirs(early_config: pytest.Config) -> list[Path]:
+    invocation = early_config.invocation_params.dir
+    # A node id such as tests/test_a.py::test_b names a file before its first ::.
+    paths = [invocation / arg.partition("::")[0] for arg in early_config.known_args_namespace.file_or_dir or ()]
+    return [(path if path.is_dir() else path.parent).resolve() for path in paths or [invocation]]
+
+
+def _in_dependency_order(entries: list[Entry]) -> list[Entry]:
+    # Merged tables lose any single file order, so each {VAR} template applies after the variables it names.
+    by_key = {_env_key(entry.key): entry for entry in entries}
+    graph = {key: _template_names(entry) & by_key.keys() - {key} for key, entry in by_key.items()}
+    try:
+        return [by_key[key] for key in TopologicalSorter(graph).static_order()]
+    except CycleError as error:
+        msg = f"pytest-env: {{VAR}} templates refer to each other in a cycle: {' -> '.join(error.args[1])}"
+        raise pytest.UsageError(msg) from None
+
+
+def _template_names(entry: Entry) -> set[str]:
+    if not entry.transform:
+        return set()
+    try:
+        fields = [field for _, field, _, _ in Formatter().parse(entry.value) if field]
+    except ValueError:
+        # Expanding the malformed template reports it.
+        return set()
+    return {_env_key(field.partition(".")[0].partition("[")[0]) for field in fields}
 
 
 def _get_option(config: pytest.Config, name: str, kind: type[_Option]) -> _Option:
@@ -299,52 +391,39 @@ def _expand_env_file_value(value: str, environment: dict[str, str | None]) -> st
     return "".join(parts)
 
 
-def _env_key(key: str) -> str:
-    return key.upper() if os.name == "nt" else key
-
-
-def _set_variable(key: str, value: str, source: Path | pytest.Config) -> None:
+def _set_variable(key: str, value: str, source: Path | str) -> None:
     try:
         os.environ[key] = value
     except (OSError, ValueError):
-        location = _config_source(source) if isinstance(source, pytest.Config) else source
         # A malformed key may contain an entire assignment.
-        msg = f"pytest-env: cannot set environment variable {key.partition('=')[0]!r} from {location}"
+        msg = f"pytest-env: cannot set environment variable {key.partition('=')[0]!r} from {source}"
         raise pytest.UsageError(msg) from None
 
 
-def _config_source(early_config: pytest.Config) -> str:
-    # Describe the configuration source for verbose output.
-    if (toml_path := _find_toml_config(early_config)) and _load_toml_config(toml_path).entries:
-        return str(toml_path)
-    if any(item.startswith("env=") for item in early_config.known_args_namespace.override_ini or ()):
-        return "-o env"
-    return str(early_config.inipath) if early_config.inipath else "config"
-
-
-def _apply_entries(early_config: pytest.Config, actions: list[tuple[str, str, str, str]] | None) -> None:
-    source = _config_source(early_config) if actions is not None else ""
-    for entry in _load_values(early_config):
+def _apply_entries(
+    early_config: pytest.Config, toml: _TomlConfig | None, actions: list[tuple[str, str, str, str]] | None
+) -> None:
+    # TOML entries take precedence over INI ones.
+    for entry in _ini_entries(early_config) if toml is None else toml.entries:
         if entry.skip_if_set and entry.key in os.environ:
             if actions is not None:
-                actions.append(("SKIP", entry.key, os.environ[entry.key], source))
+                actions.append(("SKIP", entry.key, os.environ[entry.key], entry.source))
         elif entry.unset:
             os.environ.pop(entry.key, None)
             if actions is not None:
-                actions.append(("UNSET", entry.key, "", source))
+                actions.append(("UNSET", entry.key, "", entry.source))
         else:
             final = _expand_value(entry)
-            _set_variable(entry.key, final, early_config)
+            _set_variable(entry.key, final, entry.source)
             if actions is not None:
-                actions.append(("SET", entry.key, final, source))
+                actions.append(("SET", entry.key, final, entry.source))
 
 
-def _load_values(early_config: pytest.Config) -> Iterator[Entry]:
-    # Load env entries from config, preferring TOML over INI.
-    if toml_config := _find_toml_config(early_config):
-        yield from _load_toml_config(toml_config).entries
-        return
-
+def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
+    if any(item.startswith("env=") for item in early_config.known_args_namespace.override_ini or ()):
+        source = "-o env"
+    else:
+        source = str(early_config.inipath) if early_config.inipath else "config"
     for index, line in enumerate(_get_option(early_config, "env", list[str]), start=1):
         # INI lines e.g. D:R:NAME=VAL has two flags (R and D), NAME key, and VAL value
         parts = line.partition("=")
@@ -363,7 +442,14 @@ def _load_values(early_config: pytest.Config) -> Iterator[Entry]:
         # D: is a way to mark the value to be set only if it does not exist yet
         skip_if_set = "D" in flags
         # U: is a way to unset (remove) an environment variable
-        yield Entry(key=key, value=parts[2].strip(), transform=transform, skip_if_set=skip_if_set, unset="U" in flags)
+        yield Entry(
+            key=key,
+            value=parts[2].strip(),
+            transform=transform,
+            skip_if_set=skip_if_set,
+            unset="U" in flags,
+            source=source,
+        )
 
 
 def _expand_value(entry: Entry) -> str:

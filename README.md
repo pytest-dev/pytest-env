@@ -20,6 +20,7 @@ configuration files. It can also load variables from `.env` files.
   - [Load variables from `.env` files](#load-variables-from-env-files)
   - [Control variable behavior](#control-variable-behavior)
   - [Set different environments for test suites](#set-different-environments-for-test-suites)
+  - [Share variables across a monorepo](#share-variables-across-a-monorepo)
 - [Reference](#reference)
   - [TOML configuration format](#toml-configuration-format)
   - [INI configuration format](#ini-configuration-format)
@@ -148,6 +149,37 @@ project/
 Running `pytest tests_integration/` uses the subdirectory configuration. The plugin walks up the directory tree and
 stops at the first file containing a `pytest_env` section, so subdirectory configs naturally override parent configs.
 
+### Share variables across a monorepo
+
+A subdirectory config replaces the parent one. To keep the parent's variables and add or override a few per subproject,
+set `merge_nested = true` in the table pytest-env finds first, at or above pytest's configuration directory:
+
+```
+repo/
+├── pyproject.toml          # [tool.pytest] ... and [tool.pytest_env] merge_nested = true, APP_ENV = "test"
+└── packages/
+    ├── storage/
+    │   └── pyproject.toml  # [tool.pytest_env] SOME_ENV_VAR = "A"
+    └── logic/
+        └── pyproject.toml  # [tool.pytest_env] SOME_ENV_VAR = "B"
+```
+
+`pytest packages/storage` sees `APP_ENV=test` and `SOME_ENV_VAR=A`, and `pytest packages/logic` sees `APP_ENV=test` and
+`SOME_ENV_VAR=B`. The plugin reads every table between that file and each path given to pytest (or the current directory
+when none is given) and merges them from the top down:
+
+- a nested entry replaces the parent's entry for the same variable, flags included;
+- a `{VAR}` template applies after the variables it names, whichever table sets them, so a root
+  `DB_URL = { value = "pg://db/{DB_NAME}", transform = true }` uses the `DB_NAME` a subproject sets; templates that name
+  each other in a cycle stop pytest with a usage error. A template therefore sees the value the tables give a variable,
+  not the one it had before pytest started, unless it refers to itself, as in `PATH = "{PATH}:/opt/bin"`;
+- nested `env_files` load after the parent's and resolve from the directory of their own file; like every `.env` file,
+  they do not override variables set in a table;
+- a nested `env_files_skip_if_set` replaces the parent's.
+
+All tests in a run share one environment, so paths that would read different tables
+(`pytest packages/storage packages/logic`) stop pytest with a usage error; run them separately.
+
 ## Reference
 
 ### TOML configuration format
@@ -165,6 +197,10 @@ REMOVED = { unset = true }
 ```
 
 A TOML file with another name selected with `-c` is read like `pytest.toml`, from its `[pytest_env]` table.
+
+Besides variables, the table accepts `env_files` (a list of `.env` files), `env_files_skip_if_set` (a boolean), and
+`merge_nested` (a boolean, read from the root table only; see
+[Share variables across a monorepo](#share-variables-across-a-monorepo)).
 
 Each key is the environment variable name. Values can be plain values (cast to string) or inline tables with the
 following keys:
@@ -337,6 +373,8 @@ checks `pytest.toml`, `.pytest.toml`, and `pyproject.toml` in order, stopping at
 A TOML file with another name selected with `-c` is checked before the walk and is read like `pytest.toml`. This means
 subdirectory configurations take precedence over parent configurations, allowing different settings for integration
 tests versus unit tests. A file on that path that is not valid TOML stops pytest with a usage error naming the file.
+With `merge_nested = true` in the file found this way, the plugin also reads the files below it, down to each tested
+path, and merges them into it.
 
 ### Choosing a configuration format
 
