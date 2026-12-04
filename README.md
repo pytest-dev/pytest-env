@@ -165,8 +165,9 @@ repo/
 ```
 
 `pytest packages/storage` sees `APP_ENV=test` and `SOME_ENV_VAR=A`, and `pytest packages/logic` sees `APP_ENV=test` and
-`SOME_ENV_VAR=B`. The plugin reads every table between that file and each path given to pytest (or the current directory
-when none is given) and merges them from the top down:
+`SOME_ENV_VAR=B`. The plugin reads every table between that file and each path given on the command line (or the current
+directory when none is given; `testpaths` is not read, so run `pytest packages/storage` rather than a bare `pytest` from
+the root) and merges them from the top down:
 
 - a nested entry replaces the parent's entry for the same variable, flags included;
 - a `{VAR}` template applies after the variables it names, whichever table sets them, so a root
