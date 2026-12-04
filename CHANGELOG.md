@@ -2,6 +2,26 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-9-0"></a>
+
+## 1.9.0 (2026-12-04)
+
+<a name="release-1-9-0-added"></a>
+
+### Added
+
+- Merge the `pytest_env` tables of subprojects into the root one when the root table sets `merge_nested = true`, for
+  monorepos where one pytest configuration serves several packages. A nested value wins for the same variable
+  ([#370](https://github.com/pytest-dev/pytest-env/pull/370)) by [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-1-9-0-packaging"></a>
+
+### Packaging
+
+- Keep `test_native_env_files_override_ini` passing when packagers run the suite with the plugin only on `PYTHONPATH`
+  ([#365](https://github.com/pytest-dev/pytest-env/pull/365)) by [@sandrotosi](https://github.com/sandrotosi) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-8-8"></a>
 
 ## 1.8.8 (2026-11-23)
