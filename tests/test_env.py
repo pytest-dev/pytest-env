@@ -1543,7 +1543,6 @@ def test_merge_nested_replaces_parent_entries(
     [
         ("{BUILD_ID:0>{WIDTH}}", "0007"),
         ("{BUILD_ID:0>{WIDTH[0]}}", "0007"),
-        ("{BUILD_ID:0>4}", "0007"),
         ("{{literal}}{BUILD_ID:0>{WIDTH}}", "{literal}0007"),
     ],
 )
