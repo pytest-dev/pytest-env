@@ -1539,6 +1539,25 @@ def test_merge_nested_replaces_parent_entries(
 
 
 @pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("{BUILD_ID:0>{WIDTH}}", "0007"),
+        ("{BUILD_ID:0>{WIDTH[0]}}", "0007"),
+        ("{{literal}}{BUILD_ID:0>{WIDTH}}", "{literal}0007"),
+    ],
+)
+def test_merge_nested_format_spec_dependencies(
+    monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester, template: str, expected: str
+) -> None:
+    with (monorepo / "pyproject.toml").open("a", encoding="utf-8") as root:
+        root.write(f'PADDED = {{ value = "{template}", transform = true }}\nWIDTH = "4"\n')
+    monkeypatch.setenv("BUILD_ID", "7")
+    monkeypatch.setenv("_TEST_ENV", repr({"PADDED": expected}))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
     ("template", "message"),
     [
         pytest.param("{B}", "{VAR} templates refer to each other in a cycle: A -> B -> A", id="cycle"),

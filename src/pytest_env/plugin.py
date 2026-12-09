@@ -270,8 +270,14 @@ def _in_dependency_order(entries: list[Entry]) -> list[Entry]:
 def _template_names(entry: Entry) -> set[str]:
     if not entry.transform:
         return set()
+    formatter = Formatter()
+    fields = []
     try:
-        fields = [field for _, field, _, _ in Formatter().parse(entry.value) if field]
+        for _, field, spec, _ in formatter.parse(entry.value):
+            if field:
+                fields.append(field)
+            if spec:
+                fields.extend(nested for _, nested, _, _ in formatter.parse(spec) if nested)
     except ValueError:
         # Expanding the malformed template reports it.
         return set()
