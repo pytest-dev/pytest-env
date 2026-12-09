@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-9-1"></a>
+
+## 1.9.1 (2026-12-09)
+
+<a name="release-1-9-1-fixed"></a>
+
+### Fixed
+
+- With `merge_nested = true`, a template that names a variable inside its format specification, such as
+  `{BUILD_ID:0>{WIDTH}}`, now applies after that variable, as `{VAR}` references in the field name already did
+  ([#373](https://github.com/pytest-dev/pytest-env/pull/373)) by [@Muneer320](https://github.com/Muneer320) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-9-0"></a>
 
 ## 1.9.0 (2026-12-04)
