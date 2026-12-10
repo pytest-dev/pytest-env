@@ -365,6 +365,11 @@ precedence over INI format. Among TOML files, the first file with a `pytest_env`
 is read like `pytest.toml`. If no TOML file contains `pytest_env`, the plugin falls back to INI-style `env`
 configuration.
 
+pytest's `-o`/`--override-ini`, given on the command line, in `addopts` or in `PYTEST_ADDOPTS`, replaces the configured
+`env_files` or `env_files_skip_if_set` in either format. For example, `-o env_files_skip_if_set=true` keeps exported
+variables even when the native table sets `env_files_skip_if_set = false`. `-o env=...` replaces the INI-style `env`
+lines, but has no effect when a native table is in use.
+
 When the operating system rejects an assignment, pytest stops before collection and names the variable and its source.
 
 ### File discovery
