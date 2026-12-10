@@ -70,7 +70,10 @@ def pytest_load_initial_conftests(
     env_files_list: list[str] | None = None
     env_files_skip_if_set: bool | None = None
     if (toml := _toml_config(early_config)) is not None:
-        env_files_list, env_files_skip_if_set = toml.env_files, toml.env_files_skip_if_set
+        # pytest applies -o values through getini, so an overridden key must not come from the table.
+        overridden = _overridden_options(early_config)
+        env_files_list = None if "env_files" in overridden else toml.env_files
+        env_files_skip_if_set = None if "env_files_skip_if_set" in overridden else toml.env_files_skip_if_set
 
     if env_files_skip_if_set is None:
         env_files_skip_if_set = _get_option(early_config, "env_files_skip_if_set", bool)
@@ -284,6 +287,10 @@ def _template_names(entry: Entry) -> set[str]:
     return {_env_key(field.partition(".")[0].partition("[")[0]) for field in fields}
 
 
+def _overridden_options(early_config: pytest.Config) -> set[str]:
+    return {item.partition("=")[0] for item in early_config.known_args_namespace.override_ini or ()}
+
+
 def _get_option(config: pytest.Config, name: str, kind: type[_Option]) -> _Option:
     try:
         return config.getini(name)
@@ -426,7 +433,7 @@ def _apply_entries(
 
 
 def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
-    if any(item.startswith("env=") for item in early_config.known_args_namespace.override_ini or ()):
+    if "env" in _overridden_options(early_config):
         source = "-o env"
     else:
         source = str(early_config.inipath) if early_config.inipath else "config"

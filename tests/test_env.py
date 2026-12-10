@@ -827,6 +827,75 @@ def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: s
 
 
 @pytest.mark.parametrize(
+    ("override", "expected_env"),
+    [
+        pytest.param(
+            "env_files_skip_if_set=true",
+            {"MAGIC": "original", "SORCERY": "from_toml"},
+            id="env_files_skip_if_set",
+        ),
+        pytest.param(
+            "env_files=other.env",
+            {"MAGIC": "from_other", "SORCERY": "from_toml"},
+            id="env_files",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("args", "pytest_table", "pytest_addopts"),
+    [
+        pytest.param(("-o", "{override}"), "", "", id="cli"),
+        pytest.param(("--override-ini={override}",), "", "", id="cli-long"),
+        pytest.param((), '[{prefix}pytest]\naddopts = ["-o", "{override}"]\n', "", id="addopts"),
+        pytest.param((), "", "-o {override}", id="PYTEST_ADDOPTS"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("config_file", "prefix"),
+    [pytest.param("pyproject.toml", "tool.", id="pyproject"), pytest.param("pytest.toml", "", id="pytest-toml")],
+)
+def test_override_ini_beats_native_table(
+    pytester: pytest.Pytester,
+    env_test_template: str,
+    mocker: MockerFixture,
+    override: str,
+    expected_env: dict[str, str],
+    args: tuple[str, ...],
+    pytest_table: str,
+    pytest_addopts: str,
+    config_file: str,
+    prefix: str,
+) -> None:
+    (pytester.path / "test_override.py").write_text(env_test_template, encoding="utf-8")
+    (pytester.path / ".env").write_text("MAGIC=from_env", encoding="utf-8")
+    (pytester.path / "other.env").write_text("MAGIC=from_other", encoding="utf-8")
+    (pytester.path / config_file).write_text(
+        dedent(f"""\
+            [{prefix}pytest_env]
+            env_files = [".env"]
+            env_files_skip_if_set = false
+            SORCERY = "from_toml"
+
+        """)
+        + pytest_table.format(prefix=prefix, override=override),
+        encoding="utf-8",
+    )
+    mocker.patch.dict(
+        os.environ,
+        {
+            "MAGIC": "original",
+            "_TEST_ENV": repr(expected_env),
+            "PYTEST_ADDOPTS": pytest_addopts.format(override=override),
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+            "PYTEST_PLUGINS": "pytest_env.plugin",
+        },
+        clear=True,
+    )
+
+    pytester.runpytest(*(arg.format(override=override) for arg in args)).assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
     "cli_arg",
     [
         pytest.param("nonexistent.env", id="missing file override"),
