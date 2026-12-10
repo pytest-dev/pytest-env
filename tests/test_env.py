@@ -1018,6 +1018,66 @@ def test_pyproject_env_with_native_pytest_config(
 
 
 @pytest.mark.parametrize(
+    ("setting", "args", "expected"),
+    [
+        pytest.param("", (), "parent", id="default"),
+        pytest.param("pytest_env_limit_to_rootdir = false\n", (), "parent", id="disabled"),
+        pytest.param("pytest_env_limit_to_rootdir = true\n", (), "ini", id="enabled"),
+        pytest.param("pytest_env_limit_to_rootdir = true\n", ("--rootdir=.",), "parent", id="walk-to-root"),
+        pytest.param("", ("-o", "pytest_env_limit_to_rootdir=true"), "ini", id="override"),
+    ],
+)
+def test_rootdir_limit_controls_parent_lookup(
+    pytester: pytest.Pytester,
+    child: Path,
+    env_test_template: str,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    args: tuple[str, ...],
+    expected: str,
+) -> None:
+    (pytester.path / "pyproject.toml").write_text('[tool.pytest_env]\nDISCOVERY_SOURCE = "parent"\n', encoding="utf-8")
+    (child / "pytest.ini").write_text(f"[pytest]\n{setting}env = DISCOVERY_SOURCE=ini\n", encoding="utf-8")
+    (child / "test_configured_env.py").write_text(env_test_template, encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"DISCOVERY_SOURCE": expected}))
+
+    pytester.runpytest(*args, "-c", "child/pytest.ini", "child").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
+    ("config_file", "root_toml", "expected"),
+    [
+        pytest.param(
+            "child/ci/settings.toml", '[tool.pytest_env]\nDISCOVERY_SOURCE = "root"\n', "selected", id="selected-inside"
+        ),
+        pytest.param("settings.toml", '[tool.pytest_env]\nDISCOVERY_SOURCE = "root"\n', "root", id="selected-outside"),
+        pytest.param("settings.toml", "", "ini", id="selected-outside-ini-fallback"),
+    ],
+)
+def test_rootdir_limit_with_selected_toml(
+    pytester: pytest.Pytester,
+    child: Path,
+    env_test_template: str,
+    monkeypatch: pytest.MonkeyPatch,
+    config_file: str,
+    root_toml: str,
+    expected: str,
+) -> None:
+    config_path = pytester.path / config_file
+    config_path.parent.mkdir(exist_ok=True)
+    config_path.write_text(
+        '[pytest]\npytest_env_limit_to_rootdir = true\nenv = ["DISCOVERY_SOURCE=ini"]\n'
+        '[pytest_env]\nDISCOVERY_SOURCE = "selected"\n',
+        encoding="utf-8",
+    )
+    (child / "pyproject.toml").write_text(root_toml, encoding="utf-8")
+    (child / "test_configured_env.py").write_text(env_test_template, encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"DISCOVERY_SOURCE": expected}))
+
+    pytester.runpytest("--rootdir=child", "-c", config_file, "child").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
     ("config_name", "section", "fallback_name", "fallback_section"),
     [
         pytest.param("pytest.toml", "pytest_env", "pyproject.toml", "tool.pytest_env", id="pytest-toml"),
@@ -1449,6 +1509,7 @@ def test_verbose_envfile_without_config(pytester: pytest.Pytester, mocker: Mocke
         pytest.param("env", "[42]", "a list of strings", id="entry-type"),
         pytest.param("env_files", "[42]", "a list of strings", id="files"),
         pytest.param("env_files_skip_if_set", "42", "true or false", id="skip"),
+        pytest.param("pytest_env_limit_to_rootdir", "42", "true or false", id="rootdir-limit"),
     ],
 )
 def test_invalid_option_type(pytester: pytest.Pytester, name: str, value: str, expected: str) -> None:
