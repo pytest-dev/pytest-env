@@ -378,6 +378,11 @@ tests versus unit tests. A file on that path that is not valid TOML stops pytest
 With `merge_nested = true` in the file found this way, the plugin also reads the files below it, down to each tested
 path, and merges them into it.
 
+Set `pytest_env_limit_to_rootdir = true` in pytest's configuration or pass `-o pytest_env_limit_to_rootdir=true` to stop
+the walk after checking pytest's `rootdir`. If `-c` selects a file outside `rootdir`, the native TOML search starts at
+`rootdir` and pytest options such as `env` still come from the selected file. The default is `false`, so
+`pytest -c ci/pytest.ini` can find a `pytest_env` table above `ci/`.
+
 ### Choosing a configuration format
 
 **TOML native format** (`[pytest_env]`) is best when you need fine-grained control over expansion and conditional
