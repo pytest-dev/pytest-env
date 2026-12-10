@@ -845,9 +845,14 @@ def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: s
     ("args", "pytest_table", "pytest_addopts"),
     [
         pytest.param(("-o", "{override}"), "", "", id="cli"),
-        pytest.param((), '[tool.pytest]\naddopts = ["-o", "{override}"]\n', "", id="addopts"),
+        pytest.param(("--override-ini={override}",), "", "", id="cli-long"),
+        pytest.param((), '[{prefix}pytest]\naddopts = ["-o", "{override}"]\n', "", id="addopts"),
         pytest.param((), "", "-o {override}", id="PYTEST_ADDOPTS"),
     ],
+)
+@pytest.mark.parametrize(
+    ("config_file", "prefix"),
+    [pytest.param("pyproject.toml", "tool.", id="pyproject"), pytest.param("pytest.toml", "", id="pytest-toml")],
 )
 def test_override_ini_beats_native_table(
     pytester: pytest.Pytester,
@@ -858,19 +863,21 @@ def test_override_ini_beats_native_table(
     args: tuple[str, ...],
     pytest_table: str,
     pytest_addopts: str,
+    config_file: str,
+    prefix: str,
 ) -> None:
     (pytester.path / "test_override.py").write_text(env_test_template, encoding="utf-8")
     (pytester.path / ".env").write_text("MAGIC=from_env", encoding="utf-8")
     (pytester.path / "other.env").write_text("MAGIC=from_other", encoding="utf-8")
-    (pytester.path / "pyproject.toml").write_text(
-        dedent("""\
-            [tool.pytest_env]
+    (pytester.path / config_file).write_text(
+        dedent(f"""\
+            [{prefix}pytest_env]
             env_files = [".env"]
             env_files_skip_if_set = false
             SORCERY = "from_toml"
 
         """)
-        + pytest_table.format(override=override),
+        + pytest_table.format(prefix=prefix, override=override),
         encoding="utf-8",
     )
     mocker.patch.dict(
