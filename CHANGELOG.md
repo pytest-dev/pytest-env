@@ -2,6 +2,25 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-10-0"></a>
+
+## 1.10.0 (2026-12-10)
+
+<a name="release-1-10-0-added"></a>
+
+### Added
+
+- Set `pytest_env_limit_to_rootdir = true` to stop the native TOML configuration search at pytest's `rootdir`
+  ([#377](https://github.com/pytest-dev/pytest-env/pull/377)) by [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-1-10-0-fixed"></a>
+
+### Fixed
+
+- pytest's `-o env_files=...` and `-o env_files_skip_if_set=...` now take effect when a native `[pytest_env]` or
+  `[tool.pytest_env]` table sets the same key, as they already did for INI-style configuration
+  ([#376](https://github.com/pytest-dev/pytest-env/pull/376)) by [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-9-1"></a>
 
 ## 1.9.1 (2026-12-09)
