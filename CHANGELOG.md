@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-10-1"></a>
+
+## 1.10.1 (2026-12-11)
+
+<a name="release-1-10-1-fixed"></a>
+
+### Fixed
+
+- Report a pytest usage error naming the `.env` file when it contains invalid UTF-8
+  ([#378](https://github.com/pytest-dev/pytest-env/pull/378)) by [@mk78](https://github.com/mk78) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-10-0"></a>
 
 ## 1.10.0 (2026-12-10)
