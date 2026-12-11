@@ -360,14 +360,17 @@ def _apply_env_file(
 ) -> None:
     from dotenv.main import resolve_variables  # ruff: ignore[import-outside-top-level]  # only needed for env files
 
+    entries = _read_env_file(config, env_file)
     try:
-        entries = list(_read_env_file(config, env_file))
+        resolved = (
+            _resolve_env_file(entries, preexisting)
+            if skip_if_set
+            else resolve_variables(entries, override=True).items()
+        )
     except UnicodeDecodeError as error:
         msg = f"{env_file}: could not decode as UTF-8: {error}"
         raise pytest.UsageError(msg) from error
-    for key, value in (
-        _resolve_env_file(entries, preexisting) if skip_if_set else resolve_variables(entries, override=True).items()
-    ):
+    for key, value in resolved:
         if value is None:
             continue
         if skip_if_set and (env_key := _env_key(key)) in preexisting:
@@ -395,7 +398,7 @@ def _read_env_file(config: pytest.Config, env_file: Path) -> Iterator[tuple[str,
 
 
 def _resolve_env_file(
-    entries: Iterable[tuple[str, str | None]], preexisting: dict[str, str]
+    entries: Iterator[tuple[str, str | None]], preexisting: dict[str, str]
 ) -> Iterable[tuple[str, str | None]]:
     environment: dict[str, str | None] = dict(os.environ)
     resolved: dict[str, tuple[str, str | None]] = {}

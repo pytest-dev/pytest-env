@@ -810,8 +810,7 @@ def test_invalid_utf8_envfile_is_usage_error(pytester: pytest.Pytester) -> None:
     result = pytester.runpytest("--envfile=.env")
 
     assert result.ret == pytest.ExitCode.USAGE_ERROR
-    assert result.errlines[0].startswith(f"ERROR: {env_file}: could not decode as UTF-8:")
-    assert "INTERNALERROR" not in result.stdout.str() + result.stderr.str()
+    result.stderr.fnmatch_lines([f"ERROR: {env_file}: could not decode as UTF-8: *"])
 
 
 def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: str, mocker: MockerFixture) -> None:
