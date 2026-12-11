@@ -10,7 +10,7 @@ __lazy_modules__ = [
 
 import os
 import tomllib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from graphlib import CycleError, TopologicalSorter
 from string import Formatter
@@ -109,7 +109,7 @@ def _toml_config(early_config: pytest.Config) -> _TomlConfig | None:
         raise pytest.UsageError(msg)
     for nested in chains.pop():
         config = config.merged(_load_toml_config(nested), nested.parent)
-    return replace(config, entries=_in_dependency_order(config.entries))
+    return config
 
 
 def _find_toml_config(early_config: pytest.Config) -> Path | None:
@@ -273,34 +273,6 @@ def _target_dirs(early_config: pytest.Config) -> list[Path]:
     return [(path if path.is_dir() else path.parent).resolve() for path in paths or [invocation]]
 
 
-def _in_dependency_order(entries: list[Entry]) -> list[Entry]:
-    # Merged tables lose any single file order, so each {VAR} template applies after the variables it names.
-    by_key = {_env_key(entry.key): entry for entry in entries}
-    graph = {key: _template_names(entry) & by_key.keys() - {key} for key, entry in by_key.items()}
-    try:
-        return [by_key[key] for key in TopologicalSorter(graph).static_order()]
-    except CycleError as error:
-        msg = f"pytest-env: {{VAR}} templates refer to each other in a cycle: {' -> '.join(error.args[1])}"
-        raise pytest.UsageError(msg) from None
-
-
-def _template_names(entry: Entry) -> set[str]:
-    if not entry.transform:
-        return set()
-    formatter = Formatter()
-    fields = []
-    try:
-        for _, field, spec, _ in formatter.parse(entry.value):
-            if field:
-                fields.append(field)
-            if spec:
-                fields.extend(nested for _, nested, _, _ in formatter.parse(spec) if nested)
-    except ValueError:
-        # Expanding the malformed template reports it.
-        return set()
-    return {_env_key(field.partition(".")[0].partition("[")[0]) for field in fields}
-
-
 def _overridden_options(early_config: pytest.Config) -> set[str]:
     return {item.partition("=")[0] for item in early_config.known_args_namespace.override_ini or ()}
 
@@ -431,7 +403,15 @@ def _apply_entries(
     early_config: pytest.Config, toml: _TomlConfig | None, actions: list[tuple[str, str, str, str]] | None
 ) -> None:
     # TOML entries take precedence over INI ones.
-    for entry in _ini_entries(early_config) if toml is None else toml.entries:
+    entries: Iterable[Entry]
+    if toml is None:
+        entries = _ini_entries(early_config)
+    elif toml.merge_nested:
+        # Dotenv values can suppress conditional templates.
+        entries = _in_dependency_order(toml.entries)
+    else:
+        entries = toml.entries
+    for entry in entries:
         if entry.skip_if_set and entry.key in os.environ:
             if actions is not None:
                 actions.append(("SKIP", entry.key, os.environ[entry.key], entry.source))
@@ -477,6 +457,34 @@ def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
             unset="U" in flags,
             source=source,
         )
+
+
+def _in_dependency_order(entries: list[Entry]) -> list[Entry]:
+    # Merged tables lose any single file order, so each {VAR} template applies after the variables it names.
+    by_key = {_env_key(entry.key): entry for entry in entries}
+    graph = {key: _template_names(entry) & by_key.keys() - {key} for key, entry in by_key.items()}
+    try:
+        return [by_key[key] for key in TopologicalSorter(graph).static_order()]
+    except CycleError as error:
+        msg = f"pytest-env: {{VAR}} templates refer to each other in a cycle: {' -> '.join(error.args[1])}"
+        raise pytest.UsageError(msg) from None
+
+
+def _template_names(entry: Entry) -> set[str]:
+    if not entry.transform or (entry.skip_if_set and entry.key in os.environ):
+        return set()
+    formatter = Formatter()
+    fields = []
+    try:
+        for _, field, spec, _ in formatter.parse(entry.value):
+            if field:
+                fields.append(field)
+            if spec:
+                fields.extend(nested for _, nested, _, _ in formatter.parse(spec) if nested)
+    except ValueError:
+        # Expanding the malformed template reports it.
+        return set()
+    return {_env_key(field.partition(".")[0].partition("[")[0]) for field in fields}
 
 
 def _expand_value(entry: Entry) -> str:
