@@ -82,7 +82,7 @@ Specify `.env` files in your configuration:
 env_files = [".env", ".env.test"]
 ```
 
-Create your `.env` file:
+Save your `.env` file as UTF-8:
 
 ```shell
 DATABASE_URL=postgres://localhost/mydb
@@ -295,7 +295,8 @@ References expand in file order. Given `BASE=first`, `DERIVED=${BASE}`, and then
 `DERIVED=first` and `BASE=last`. With `env_files_skip_if_set = true`, an existing `BASE` supplies the reference and
 keeps its value. In this mode, Windows matches names without regard to case.
 
-Malformed statements are skipped. pytest reports their file and line number in its warning summary.
+If a file contains invalid UTF-8, pytest stops before collection with a usage error that names the file. For malformed
+statements in a UTF-8 file, pytest skips the statement and reports its file and line number in the warning summary.
 
 Example `.env` file:
 

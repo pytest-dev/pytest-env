@@ -361,9 +361,16 @@ def _apply_env_file(
     from dotenv.main import resolve_variables  # ruff: ignore[import-outside-top-level]  # only needed for env files
 
     entries = _read_env_file(config, env_file)
-    for key, value in (
-        _resolve_env_file(entries, preexisting) if skip_if_set else resolve_variables(entries, override=True).items()
-    ):
+    try:
+        resolved = (
+            _resolve_env_file(entries, preexisting)
+            if skip_if_set
+            else resolve_variables(entries, override=True).items()
+        )
+    except UnicodeDecodeError as error:
+        msg = f"{env_file}: could not decode as UTF-8: {error}"
+        raise pytest.UsageError(msg) from error
+    for key, value in resolved:
         if value is None:
             continue
         if skip_if_set and (env_key := _env_key(key)) in preexisting:
