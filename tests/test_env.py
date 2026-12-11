@@ -803,6 +803,17 @@ def test_skipped_dotenv_line_warns(pytester: pytest.Pytester) -> None:
     result.stdout.fnmatch_lines([f"*PytestConfigWarning: {env_file}:4: skipped malformed dotenv statement"])
 
 
+def test_invalid_utf8_envfile_is_usage_error(pytester: pytest.Pytester) -> None:
+    env_file = pytester.path / ".env"
+    env_file.write_bytes(b"KEY=\xff\n")
+
+    result = pytester.runpytest("--envfile=.env")
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    assert result.errlines[0].startswith(f"ERROR: {env_file}: could not decode as UTF-8:")
+    assert "INTERNALERROR" not in result.stdout.str() + result.stderr.str()
+
+
 def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: str, mocker: MockerFixture) -> None:
     (pytester.path / "test_cli_skip.py").write_text(env_test_template, encoding="utf-8")
     (pytester.path / "cli.env").write_text("MAGIC=from_cli", encoding="utf-8")
