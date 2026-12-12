@@ -171,10 +171,11 @@ the root) and merges them from the top down:
 
 - a nested entry replaces the parent's entry for the same variable, including its `transform`, `skip_if_set` and `unset`
   keys;
-- a `{VAR}` template applies after the variables it names, whichever table sets them, so a root
-  `DB_URL = { value = "pg://db/{DB_NAME}", transform = true }` uses the `DB_NAME` a subproject sets; templates that name
-  each other in a cycle stop pytest with a usage error. A template therefore sees the value the tables give a variable,
-  not the one it had before pytest started, unless it refers to itself, as in `PATH = "{PATH}:/opt/bin"`;
+- a `{VAR}` template applies after the variables it names, whichever table sets them. For example, a root
+  `DB_URL = { value = "pg://db/{DB_NAME}", transform = true }` uses the `DB_NAME` a subproject sets. A self-reference
+  such as `PATH = { value = "{PATH}:/opt/bin", transform = true }` uses the previous value.
+- a cycle between templates stops pytest with a usage error. If `skip_if_set` keeps a value from the shell or a `.env`
+  file, pytest-env ignores references in the skipped template. Other templates can use the kept value.
 - nested `env_files` load after the parent's and resolve from the directory of their own file; like every `.env` file,
   they do not override variables set in a table;
 - a nested `env_files_skip_if_set` replaces the parent's.

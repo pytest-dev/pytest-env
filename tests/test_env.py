@@ -1698,6 +1698,33 @@ def test_merge_nested_format_spec_dependencies(
 
 
 @pytest.mark.parametrize(
+    ("env_files", "shell_env"),
+    [
+        pytest.param("", {"SHARED_MODE": "integration"}, id="shell"),
+        pytest.param('env_files = ["root.env"]\n', {}, id="env-file"),
+    ],
+)
+def test_merge_nested_ignores_dependencies_of_skipped_templates(
+    monorepo: Path,
+    mocker: MockerFixture,
+    pytester: pytest.Pytester,
+    env_files: str,
+    shell_env: dict[str, str],
+) -> None:
+    with (monorepo / "pyproject.toml").open("a", encoding="utf-8") as root:
+        root.write('SHARED_MODE = { value = "{STORAGE_MODE}", transform = true, skip_if_set = true }\n')
+        root.write(env_files)
+    (monorepo / "root.env").write_text("SHARED_MODE=integration\n", encoding="utf-8")
+    (monorepo / "packages" / "storage" / "pyproject.toml").write_text(
+        '[tool.pytest_env]\nSTORAGE_MODE = { value = "{SHARED_MODE}", transform = true }\n', encoding="utf-8"
+    )
+    expected = {"SHARED_MODE": "integration", "STORAGE_MODE": "integration"}
+    mocker.patch.dict(os.environ, shell_env, _TEST_ENV=repr(expected))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
+@pytest.mark.parametrize(
     ("template", "message"),
     [
         pytest.param("{B}", "{VAR} templates refer to each other in a cycle: A -> B -> A", id="cycle"),
