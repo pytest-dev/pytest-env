@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-10-2"></a>
+
+## 1.10.2 (2026-12-12)
+
+<a name="release-1-10-2-fixed"></a>
+
+### Fixed
+
+- Avoid false template cycles in merged TOML tables when `skip_if_set` preserves an existing value
+  ([#379](https://github.com/pytest-dev/pytest-env/pull/379)) by [@Arham-Begani](https://github.com/Arham-Begani) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-10-1"></a>
 
 ## 1.10.1 (2026-12-11)
