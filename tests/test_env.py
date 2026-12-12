@@ -1696,7 +1696,7 @@ def test_merge_nested_format_spec_dependencies(
 )
 def test_merge_nested_ignores_dependencies_of_skipped_templates(
     monorepo: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     pytester: pytest.Pytester,
     env_files: str,
     shell_env: dict[str, str],
@@ -1705,12 +1705,11 @@ def test_merge_nested_ignores_dependencies_of_skipped_templates(
         root.write('SHARED_MODE = { value = "{STORAGE_MODE}", transform = true, skip_if_set = true }\n')
         root.write(env_files)
     (monorepo / "root.env").write_text("SHARED_MODE=integration\n", encoding="utf-8")
-    for key, value in shell_env.items():
-        monkeypatch.setenv(key, value)
     (monorepo / "packages" / "storage" / "pyproject.toml").write_text(
         '[tool.pytest_env]\nSTORAGE_MODE = { value = "{SHARED_MODE}", transform = true }\n', encoding="utf-8"
     )
-    monkeypatch.setenv("_TEST_ENV", repr({"SHARED_MODE": "integration", "STORAGE_MODE": "integration"}))
+    expected = {"SHARED_MODE": "integration", "STORAGE_MODE": "integration"}
+    mocker.patch.dict(os.environ, shell_env, _TEST_ENV=repr(expected))
 
     pytester.runpytest("packages/storage").assert_outcomes(passed=1)
 
