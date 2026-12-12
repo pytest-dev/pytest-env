@@ -924,9 +924,11 @@ def test_envfile_cli_missing_file(pytester: pytest.Pytester, cli_arg: str, mocke
     mocker.patch.dict(os.environ, new_env, clear=True)
     result = pytester.runpytest("--envfile", cli_arg)
 
-    assert result.ret != 0
     error_file = cli_arg.lstrip("+")
-    assert any(f"Environment file not found: {error_file}" in line for line in result.errlines)
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [f"ERROR: Environment file not found: {error_file}", ""],
+    )
 
 
 @pytest.mark.parametrize("args", [pytest.param((), id="configured"), pytest.param(("--envfile=data.env",), id="cli")])

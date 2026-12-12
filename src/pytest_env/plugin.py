@@ -329,7 +329,7 @@ def _load_env_files(early_config: pytest.Config, env_files: list[str] | None) ->
     candidates = (early_config.invocation_params.dir / name, early_config.rootpath / name)
     if not name or (resolved := _regular_env_file(candidates)) is None:
         msg = f"Environment file not found: {name}"
-        raise FileNotFoundError(msg)
+        raise pytest.UsageError(msg)
     if extend:
         yield from _existing_env_files(early_config, configured_env_files)
     yield resolved
