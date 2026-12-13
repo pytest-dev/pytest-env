@@ -163,7 +163,14 @@ def _load_toml_config(config_path: Path) -> _TomlConfig:
         return _TomlConfig(env_files=None, entries=[], env_files_skip_if_set=None, merge_nested=False)
 
     raw_env_files = pytest_env_config.get("env_files")
-    env_files: Final[list[str] | None] = [str(f) for f in raw_env_files] if isinstance(raw_env_files, list) else None
+    env_files: list[str] | None = None
+    if isinstance(raw_env_files, list):
+        env_files = []
+        for filename in raw_env_files:
+            if not isinstance(filename, str):
+                msg = f"{config_path}: env_files must be a list of strings"
+                raise pytest.UsageError(msg)
+            env_files.append(filename)
     raw_skip = pytest_env_config.get("env_files_skip_if_set")
     raw_merge = pytest_env_config.get("merge_nested", False)
     for name, raw in (("env_files_skip_if_set", raw_skip), ("merge_nested", raw_merge)):
