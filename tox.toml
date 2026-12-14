@@ -51,13 +51,27 @@ pass_env = [ "HOMEPATH", "PROGRAMDATA" ]
 commands = [ [ "pre-commit", "run", "--all-files", "--show-diff-on-failure" ] ]
 
 [env.pkg_meta]
-description = "check that the long description is valid"
-skip_install = true
-dependency_groups = [ "pkg-meta" ]
+description = "check package metadata and run pytest with the wheel on PYTHONPATH"
+package = "deps-only"
+dependency_groups = [ "pkg-meta", "test" ]
+set_env.PYTHONPATH = "{env_tmp_dir}{/}lib"
 commands = [
   [ "uv", "build", "--sdist", "--wheel", "--out-dir", "{env_tmp_dir}", "." ],
   [ "twine", "check", "{env_tmp_dir}{/}*" ],
   [ "check-wheel-contents", "--no-config", "{env_tmp_dir}" ],
+  [
+    "uv",
+    "pip",
+    "install",
+    "--no-index",
+    "--find-links",
+    "{env_tmp_dir}",
+    "--no-deps",
+    "--target",
+    "{env_tmp_dir}{/}lib",
+    "pytest-env",
+  ],
+  [ "python", "-m", "pytest", "tests/test_env.py::test_native_env_files_override_ini" ],
 ]
 
 [env.type]
