@@ -201,8 +201,8 @@ REMOVED = { unset = true }
 
 A TOML file with another name selected with `-c` is read like `pytest.toml`, from its `[pytest_env]` table.
 
-Besides variables, the table accepts `env_files` (a list of `.env` files), `env_files_skip_if_set` (a boolean), and
-`merge_nested` (a boolean, read from the root table only; see
+Besides variables, the table accepts `env_files` (a list of paths written as strings), `env_files_skip_if_set` (a
+boolean), and `merge_nested` (a boolean, read from the root table only; see
 [Share variables across a monorepo](#share-variables-across-a-monorepo)).
 
 Each key is the environment variable name. Values can be plain values (cast to string) or inline tables with the
