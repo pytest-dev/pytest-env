@@ -2,6 +2,26 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-11-0"></a>
+
+## 1.11.0 (2026-12-14)
+
+<a name="release-1-11-0-changes"></a>
+
+### Changes
+
+- Quote paths in TOML `env_files` lists. pytest-env now rejects `env_files = [42]` instead of loading a file named `42`
+  ([#381](https://github.com/pytest-dev/pytest-env/pull/381)) by [@Arham-Begani](https://github.com/Arham-Begani) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-1-11-0-fixed"></a>
+
+### Fixed
+
+- A missing file or empty path passed to `--envfile` now gives a pytest usage error (exit code 4) without a traceback
+  ([#380](https://github.com/pytest-dev/pytest-env/pull/380)) by [@Arham-Begani](https://github.com/Arham-Begani) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-10-2"></a>
 
 ## 1.10.2 (2026-12-12)
