@@ -326,9 +326,8 @@ Override or extend configuration-based `env_files` at runtime.
 **Extend mode** (`--envfile +PATH`): loads configuration files first in their normal order, then loads the CLI file.
 Variables from the CLI file override those from configuration files.
 
-Unlike configuration-based `env_files`, CLI-specified files must exist. Missing files raise `FileNotFoundError`. Paths
-are resolved relative to the directory pytest was invoked from, then the project root. Configured `env_files` are
-resolved relative to the project root.
+Files passed to `--envfile` must exist. If a file is missing, pytest reports a usage error (exit code 4). pytest looks
+for the file in the directory you ran it from, then in the project root. It skips missing files listed in `env_files`.
 
 #### `--pytest-env-verbose`
 
