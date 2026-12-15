@@ -8,7 +8,7 @@ workflows:
     '.github/workflows/codeql.yaml': []
     '.github/workflows/news.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'astral-sh/setup-uv@v10.4.1'
+        - 'astral-sh/setup-uv@v10.4.2'
         - 'tox-dev/github-workflows@6.9.0'
     '.github/workflows/prepare-release.yaml': []
     '.github/workflows/release.yaml':
@@ -32,9 +32,9 @@ dependencies:
         commit: 'sha1-a309ff8b426b58ec0e2a45f0f869d46889d02405'
         owner_id: 44036562
         repo_id: 192625525
-    'astral-sh/setup-uv@v10.4.1':
-        ref: 'v10.4.1'
-        commit: 'sha1-2a39bcff78b189a5800d31cfcf0205c7a3e8381e'
+    'astral-sh/setup-uv@v10.4.2':
+        ref: 'v10.4.2'
+        commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
     'pypa/gh-action-pypi-publish@v1.14.3':
