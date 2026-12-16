@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from pytest_env import plugin
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -1594,6 +1596,20 @@ def test_merge_nested_reads_tables_down_to_the_tested_path(
     monkeypatch.chdir(monorepo / workdir)
 
     pytester.runpytest(*args).assert_outcomes(passed=1)
+
+
+def test_merge_nested_scans_a_directory_once(
+    monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester, mocker: MockerFixture
+) -> None:
+    tests = monorepo / "packages" / "storage" / "tests"
+    first, second = tests / "test_it.py", tests / "test_other.py"
+    second.write_text(first.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"APP_ENV": "test", "SOME_ENV_VAR": "A"}))
+    scans = mocker.spy(plugin, "_nested_tables")
+
+    pytester.runpytest(str(first), f"{second}::test_env").assert_outcomes(passed=2)
+
+    assert scans.call_count == 1
 
 
 def test_merge_nested_is_opt_in(monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester) -> None:
