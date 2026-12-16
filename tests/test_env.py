@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pytest_env import plugin
-
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest_mock import MockerFixture
 
 _TEST_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"\W|^(?=\d)")
@@ -1605,11 +1602,11 @@ def test_merge_nested_scans_a_directory_once(
     first, second = tests / "test_it.py", tests / "test_other.py"
     second.write_text(first.read_text(encoding="utf-8"), encoding="utf-8")
     monkeypatch.setenv("_TEST_ENV", repr({"APP_ENV": "test", "SOME_ENV_VAR": "A"}))
-    scans = mocker.spy(plugin, "_nested_tables")
+    probes = mocker.spy(Path, "is_file")
 
-    pytester.runpytest(str(first), f"{second}::test_env").assert_outcomes(passed=2)
+    pytester.runpytest_inprocess("-c", "pyproject.toml", first, f"{second}::test_env").assert_outcomes(passed=2)
 
-    assert scans.call_count == 1
+    assert probes.call_args_list.count(mocker.call(tests / "pytest.toml")) == 1
 
 
 def test_merge_nested_is_opt_in(monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester) -> None:
