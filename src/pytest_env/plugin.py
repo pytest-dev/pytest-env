@@ -99,7 +99,8 @@ def _toml_config(early_config: pytest.Config) -> _TomlConfig | None:
     config = _load_toml_config(root)
     if not config.merge_nested:
         return config
-    tables = {target: _nested_tables(root.parent.resolve(), target) for target in _target_dirs(early_config)}
+    root_dir = root.parent.resolve()
+    tables = {target: _nested_tables(root_dir, target) for target in dict.fromkeys(_target_dirs(early_config))}
     # Every tested path shares one process environment, so they must agree on the tables to merge.
     if len(chains := set(tables.values())) > 1:
         msg = (
