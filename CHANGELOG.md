@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-11-2"></a>
+
+## 1.11.2 (2026-12-17)
+
+<a name="release-1-11-2-performance"></a>
+
+### Performance
+
+- With `merge_nested = true`, scan each target directory once even when several test files or node IDs select it
+  ([#387](https://github.com/pytest-dev/pytest-env/pull/387)) by [@Chorispora](https://github.com/Chorispora) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-11-1"></a>
 
 ## 1.11.1 (2026-12-14)
