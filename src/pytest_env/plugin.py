@@ -86,7 +86,7 @@ def pytest_load_initial_conftests(
 
     preexisting = dict(os.environ) if env_files_skip_if_set else {}
     for env_file in _load_env_files(early_config, env_files_list):
-        _apply_env_file(early_config, env_file, actions, preexisting, skip_if_set=env_files_skip_if_set)
+        _apply_env_file(early_config, env_file, actions, preexisting)
     _apply_entries(early_config, toml, actions)
 
     if verbose and actions:
@@ -332,25 +332,17 @@ def _apply_env_file(
     env_file: Path,
     actions: list[tuple[str, str, str, str]] | None,
     preexisting: dict[str, str],
-    *,
-    skip_if_set: bool,
 ) -> None:
-    from dotenv.main import resolve_variables  # ruff: ignore[import-outside-top-level]  # only needed for env files
-
     entries = _read_env_file(config, env_file)
     try:
-        resolved = (
-            _resolve_env_file(entries, preexisting)
-            if skip_if_set
-            else resolve_variables(entries, override=True).items()
-        )
+        resolved = _resolve_env_file(entries, preexisting)
     except UnicodeDecodeError as error:
         msg = f"{env_file}: could not decode as UTF-8: {error}"
         raise pytest.UsageError(msg) from error
     for key, value in resolved:
         if value is None:
             continue
-        if skip_if_set and (env_key := _env_key(key)) in preexisting:
+        if (env_key := _env_key(key)) in preexisting:
             if actions is not None:
                 actions.append(("SKIP", key, preexisting[env_key], str(env_file)))
         else:

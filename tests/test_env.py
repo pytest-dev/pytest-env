@@ -1463,6 +1463,11 @@ def test_env_files_skip_if_set_expands_kept_value(
     ("content", "expected"),
     [
         pytest.param(
+            "BASE=first\nbase=second\nDERIVED=${BASE}\nBASE=last\n",
+            {"BASE": "last", "DERIVED": "second" if os.name == "nt" else "first"},
+            id="mixed-case-binding-order",
+        ),
+        pytest.param(
             "BASE=first\nDERIVED=${BASE}\nBASE=last\n",
             {"BASE": "last", "DERIVED": "first"},
             id="duplicate-definition",

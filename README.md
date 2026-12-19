@@ -294,7 +294,7 @@ comments, `export` prefix, quoted values with escape sequences in double quotes,
 
 References expand in file order. Given `BASE=first`, `DERIVED=${BASE}`, and then `BASE=last`, pytest sees
 `DERIVED=first` and `BASE=last`. With `env_files_skip_if_set = true`, an existing `BASE` supplies the reference and
-keeps its value. In this mode, Windows matches names without regard to case.
+keeps its value. Windows matches names without regard to case in both modes.
 
 If a file contains invalid UTF-8, pytest stops before collection with a usage error that names the file. For malformed
 statements in a UTF-8 file, pytest skips the statement and reports its file and line number in the warning summary.
