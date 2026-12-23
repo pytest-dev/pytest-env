@@ -456,6 +456,10 @@ def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
         if not key:
             msg = f"pytest-env: env entry {index}: missing variable name"
             raise pytest.UsageError(msg)
+        unset = "U" in flags
+        if not parts[1] and not unset:
+            msg = f"pytest-env: env entry {index}: missing '=' for an assignment"
+            raise pytest.UsageError(msg)
         # R: is a way to designate whether to use raw value -> perform no transformation of the value
         transform = "R" not in flags
         # D: is a way to mark the value to be set only if it does not exist yet
@@ -466,7 +470,7 @@ def _ini_entries(early_config: pytest.Config) -> Iterator[Entry]:
             value=parts[2].strip(),
             transform=transform,
             skip_if_set=skip_if_set,
-            unset="U" in flags,
+            unset=unset,
             source=source,
         )
 

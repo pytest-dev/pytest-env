@@ -179,6 +179,18 @@ def test_env_via_pytest(
             "DB_HOST: test-db",
             id="unknown-flag-without-equals",
         ),
+        pytest.param(
+            ["MODE"],
+            "pytest-env: env entry 1: missing '=' for an assignment",
+            "MODE",
+            id="missing-assignment",
+        ),
+        pytest.param(
+            ["R:MODE"],
+            "pytest-env: env entry 1: missing '=' for an assignment",
+            "R:MODE",
+            id="missing-raw-assignment",
+        ),
         pytest.param(["=value"], "pytest-env: env entry 1: missing variable name", "=value", id="missing-name"),
         pytest.param(["D:"], "pytest-env: env entry 1: missing variable name", "D:", id="flag-without-name"),
         pytest.param(
