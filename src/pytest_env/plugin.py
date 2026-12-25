@@ -347,6 +347,9 @@ def _apply_env_file(
     except UnicodeDecodeError as error:
         msg = f"{env_file}: could not decode as UTF-8: {error}"
         raise pytest.UsageError(msg) from error
+    except OSError as error:
+        msg = f"{env_file}: could not read dotenv file: {error}"
+        raise pytest.UsageError(msg) from error
     for key, value in resolved:
         if value is None:
             continue
