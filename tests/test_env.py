@@ -827,6 +827,19 @@ def test_invalid_utf8_envfile_is_usage_error(pytester: pytest.Pytester) -> None:
     result.stderr.fnmatch_lines([f"ERROR: {env_file}: could not decode as UTF-8: *"])
 
 
+def test_unreadable_envfile_is_usage_error(pytester: pytest.Pytester, mocker: MockerFixture) -> None:
+    env_file = pytester.path / ".env"
+    env_file.write_text("MODE=local", encoding="utf-8")
+    mocker.patch("dotenv.parser.parse_stream", autospec=True, side_effect=OSError("simulated file read failure"))
+
+    result = pytester.runpytest_inprocess("--envfile=.env")
+
+    assert (result.ret, result.errlines) == (
+        pytest.ExitCode.USAGE_ERROR,
+        [f"ERROR: {env_file}: could not read dotenv file: simulated file read failure", ""],
+    )
+
+
 def test_envfile_cli_skip_if_set(pytester: pytest.Pytester, env_test_template: str, mocker: MockerFixture) -> None:
     (pytester.path / "test_cli_skip.py").write_text(env_test_template, encoding="utf-8")
     (pytester.path / "cli.env").write_text("MAGIC=from_cli", encoding="utf-8")
