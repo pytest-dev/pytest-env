@@ -10,7 +10,7 @@ __lazy_modules__ = [
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from graphlib import CycleError, TopologicalSorter
 from string import Formatter
@@ -99,6 +99,9 @@ def _toml_config(early_config: pytest.Config) -> _TomlConfig | None:
     config = _load_toml_config(root)
     if not config.merge_nested:
         return config
+    if config.env_files is None:
+        # Resolve the root fallback before a nested list hides the omitted option.
+        config = replace(config, env_files=_get_option(early_config, "env_files", list[str]))
     root_dir = root.parent.resolve()
     tables = {target: _nested_tables(root_dir, target) for target in dict.fromkeys(_target_dirs(early_config))}
     # Every tested path shares one process environment, so they must agree on the tables to merge.
@@ -193,11 +196,7 @@ class _TomlConfig:
     def merged(self, nested: _TomlConfig, directory: Path) -> _TomlConfig:
         # A nested entry replaces the parent's entry for the same variable, and its env files resolve from its own
         # directory.
-        env_files = (
-            None
-            if self.env_files is None and nested.env_files is None
-            else [*(self.env_files or ()), *(str(directory / name) for name in nested.env_files or ())]
-        )
+        env_files = [*(self.env_files or ()), *(str(directory / name) for name in nested.env_files or ())]
         return _TomlConfig(
             env_files=env_files,
             entries=list(

@@ -1662,6 +1662,21 @@ def test_merge_nested_env_files(
     pytester.runpytest("packages/storage").assert_outcomes(passed=1)
 
 
+def test_merge_nested_keeps_root_env_files_fallback(
+    monorepo: Path, monkeypatch: pytest.MonkeyPatch, pytester: pytest.Pytester
+) -> None:
+    (monorepo / "pyproject.toml").write_text(
+        '[tool.pytest]\nenv_files = ["root.env"]\n[tool.pytest_env]\nmerge_nested = true\n', encoding="utf-8"
+    )
+    (monorepo / "root.env").write_text("ROOT_FILE=loaded\nFROM_FILE=root\n", encoding="utf-8")
+    storage = monorepo / "packages" / "storage"
+    (storage / "pyproject.toml").write_text('[tool.pytest_env]\nenv_files = ["storage.env"]\n', encoding="utf-8")
+    (storage / "storage.env").write_text("FROM_FILE=storage\n", encoding="utf-8")
+    monkeypatch.setenv("_TEST_ENV", repr({"ROOT_FILE": "loaded", "FROM_FILE": "storage"}))
+
+    pytester.runpytest("packages/storage").assert_outcomes(passed=1)
+
+
 @pytest.mark.parametrize(
     ("root_entries", "nested_entries", "expected"),
     [
