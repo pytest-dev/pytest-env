@@ -164,6 +164,23 @@ def test_env_via_pytest(
     pytester.runpytest().assert_outcomes(passed=1)
 
 
+def test_inline_env_does_not_import_dotenv(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTEST_PLUGINS", "pytest_env.plugin")
+    pytester.makeini("[pytest]\nenv = MAGIC=alpha")
+    pytester.makepyfile(
+        """
+        import os
+        import sys
+
+        def test_inline_env() -> None:
+            assert os.environ["MAGIC"] == "alpha"
+            assert "dotenv" not in sys.modules
+        """,
+    )
+    pytester.runpytest_subprocess().assert_outcomes(passed=1)
+
+
 @pytest.mark.parametrize(
     ("env", "message", "hidden"),
     [
