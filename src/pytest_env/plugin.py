@@ -65,9 +65,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_load_initial_conftests(
-    args: list[str],  # ruff:ignore[unused-function-argument] the hookspec passes it
+    args: list[str],  # ruff:ignore[unused-function-parameter] the hookspec passes it
     early_config: pytest.Config,
-    parser: pytest.Parser,  # ruff:ignore[unused-function-argument] the hookspec passes it
+    parser: pytest.Parser,  # ruff:ignore[unused-function-parameter] the hookspec passes it
 ) -> None:
     """Load environment variables from configuration files."""
     verbose = getattr(early_config.known_args_namespace, "pytest_env_verbose", False)
