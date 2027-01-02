@@ -1,1 +1,2 @@
-Keep the root pytest `env_files` fallback when `merge_nested` adds a subproject's environment files.
+With `merge_nested = true`, a subproject's `env_files` no longer drop the `env_files` set in pytest's own configuration
+when the root `pytest_env` table leaves the key out.
