@@ -1619,10 +1619,11 @@ def test_merge_nested_is_opt_in(monorepo: Path, monkeypatch: pytest.MonkeyPatch,
 
 
 @pytest.mark.parametrize(
-    ("root_files", "nested_skip", "preexisting", "expected"),
+    ("root_ini", "root_table", "nested_skip", "preexisting", "expected"),
     [
-        pytest.param("", "", {}, {"FROM_FILE": "storage", "STORAGE_FILE": "loaded"}, id="own-directory"),
+        pytest.param("", "", "", {}, {"FROM_FILE": "storage", "STORAGE_FILE": "loaded"}, id="own-directory"),
         pytest.param(
+            "",
             'env_files = ["root.env"]\n',
             "",
             {},
@@ -1630,6 +1631,23 @@ def test_merge_nested_is_opt_in(monorepo: Path, monkeypatch: pytest.MonkeyPatch,
             id="after-root-files",
         ),
         pytest.param(
+            'env_files = ["root.env"]\n',
+            "",
+            "",
+            {},
+            {"FROM_FILE": "storage", "ROOT_FILE": "loaded", "STORAGE_FILE": "loaded"},
+            id="after-root-ini-files",
+        ),
+        pytest.param(
+            'env_files = ["root.env"]\n',
+            "env_files = []\n",
+            "",
+            {},
+            {"FROM_FILE": "storage", "ROOT_FILE": None, "STORAGE_FILE": "loaded"},
+            id="root-table-disables-ini-files",
+        ),
+        pytest.param(
+            "",
             "",
             "env_files_skip_if_set = true\n",
             {"FROM_FILE": "outer"},
@@ -1642,13 +1660,16 @@ def test_merge_nested_env_files(
     monorepo: Path,
     monkeypatch: pytest.MonkeyPatch,
     pytester: pytest.Pytester,
-    root_files: str,
+    root_ini: str,
+    root_table: str,
     nested_skip: str,
     preexisting: dict[str, str],
-    expected: dict[str, str],
+    expected: dict[str, str | None],
 ) -> None:
-    with (monorepo / "pyproject.toml").open("a", encoding="utf-8") as root:
-        root.write(root_files)
+    (monorepo / "pyproject.toml").write_text(
+        f'[tool.pytest]\nminversion = "9"\n{root_ini}[tool.pytest_env]\nmerge_nested = true\n{root_table}',
+        encoding="utf-8",
+    )
     (monorepo / "root.env").write_text("FROM_FILE=root\nROOT_FILE=loaded\n", encoding="utf-8")
     storage = monorepo / "packages" / "storage"
     (storage / "pyproject.toml").write_text(
